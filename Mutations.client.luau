@@ -217,9 +217,11 @@ local function solveKnee(hip: Vector3, foot: Vector3, twist: number): (Vector3, 
 	local dir = delta.Unit
 	local normal = dir:Cross(Vector3.yAxis)
 	normal = if normal.Magnitude > 1e-3 then normal.Unit else Vector3.xAxis
-	normal = CFrame.fromAxisAngle(dir, twist):VectorToWorldSpace(normal)
 	local along = (THIGH ^ 2 - SHIN ^ 2 + dist ^ 2) / (2 * dist)
 	local height = math.sqrt(math.max(THIGH ^ 2 - along ^ 2, 0))
+	-- Le genou (rayon 0,6) reste au-dessus du sol : la torsion est limitee.
+	local drop = (foot.Y + 0.6 - hip.Y - dir.Y * along) / math.max(height * math.sqrt(math.max(1 - dir.Y ^ 2, 0)), 1e-3)
+	normal = CFrame.fromAxisAngle(dir, math.min(twist, math.acos(math.clamp(drop, -1, 1)))):VectorToWorldSpace(normal)
 	return hip + dir * along + normal:Cross(dir) * height, normal
 end
 

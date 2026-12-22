@@ -8,9 +8,11 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.dirname(SRC)
 sys.path.insert(0, SRC)
 from mutlib import material
-args = sys.argv[sys.argv.index("--") + 1:]
-RENDERS, WANTED = args[0], args[1:] or ["Araignee", "Laser", "Lianes"]
-os.makedirs(RENDERS, exist_ok=True)
+WANTED = []  # importe par animations.py : seulement les poses
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1:]
+    RENDERS, WANTED = args[0], args[1:] or ["Araignee", "Laser", "Lianes"]
+    os.makedirs(RENDERS, exist_ok=True)
 
 lua = open(os.path.join(OUT, "Mutations.client.luau"), encoding="utf-8").read()
 THIGH, SHIN = map(float, re.search(r"THIGH, SHIN = ([\d.]+), ([\d.]+)", lua).groups())
@@ -40,6 +42,31 @@ def look_at(a, b, up=UP):  # CFrame.lookAt
 
 def stamp_cf(p, normal, yaw):
     return look_at(p, p + normal, V((0, 0, 1))) @ R(-90, "X") @ R(yaw, "Y")
+
+
+def studio(ground):
+    """Sol, ciel et soleils ; renvoie les objets crees."""
+    s = bpy.context.scene
+    bpy.ops.mesh.primitive_plane_add(size=300)
+    bpy.context.object.data.materials.append(ground)
+    extra = [bpy.context.object]
+    s.render.engine, s.view_settings.view_transform = "BLENDER_EEVEE", "Standard"
+    s.world = s.world or bpy.data.worlds.new("W")
+    s.world.use_nodes = True
+    bg = next((n for n in s.world.node_tree.nodes if n.type == "BACKGROUND"), None)
+    if bg is None:
+        bg = s.world.node_tree.nodes.new("ShaderNodeBackground")
+        out = s.world.node_tree.nodes.new("ShaderNodeOutputWorld")
+        s.world.node_tree.links.new(bg.outputs[0], out.inputs[0])
+    bg.inputs["Color"].default_value, bg.inputs["Strength"].default_value = (.35, .42, .55, 1), .7
+    for rot, e in (((50, 10, 150), 2.6), ((55, 0, -30), 1.6)):
+        l = bpy.data.lights.new("Soleil", "SUN")
+        l.energy = e
+        o = bpy.data.objects.new("Soleil", l)
+        o.rotation_euler = [math.radians(a) for a in rot]
+        s.collection.objects.link(o)
+        extra.append(o)
+    return extra
 
 
 class Stage:
@@ -99,26 +126,7 @@ class Stage:
     def shot(self, name, pos, target, lens=35, res=(900, 700)):
         """Camera et cible en coordonnees Roblox."""
         s = bpy.context.scene
-        extra = []
-        bpy.ops.mesh.primitive_plane_add(size=300)
-        bpy.context.object.data.materials.append(self.ground)
-        extra.append(bpy.context.object)
-        s.render.engine, s.view_settings.view_transform = "BLENDER_EEVEE", "Standard"
-        s.world = s.world or bpy.data.worlds.new("W")
-        s.world.use_nodes = True
-        bg = next((n for n in s.world.node_tree.nodes if n.type == "BACKGROUND"), None)
-        if bg is None:
-            bg = s.world.node_tree.nodes.new("ShaderNodeBackground")
-            out = s.world.node_tree.nodes.new("ShaderNodeOutputWorld")
-            s.world.node_tree.links.new(bg.outputs[0], out.inputs[0])
-        bg.inputs["Color"].default_value, bg.inputs["Strength"].default_value = (.35, .42, .55, 1), .7
-        for rot, e in (((50, 10, 150), 2.6), ((55, 0, -30), 1.6)):
-            l = bpy.data.lights.new("Soleil", "SUN")
-            l.energy = e
-            o = bpy.data.objects.new("Soleil", l)
-            o.rotation_euler = [math.radians(a) for a in rot]
-            s.collection.objects.link(o)
-            extra.append(o)
+        extra = studio(self.ground)
         cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
         s.collection.objects.link(cam)
         extra.append(cam)
@@ -138,10 +146,10 @@ class Stage:
         bpy.ops.wm.save_as_mainfile(filepath=bpy.data.filepath)
 
 
-def spider(st, t, feet=None):
+def spider(st, t, feet=None, torso=None):
     st.clear()
     lift = ramp(t, 4.8, 5.6)
-    torso = T(0, 3 + 2 * lift, 0)
+    torso = torso or T(0, 3 + 2 * lift, 0)
     hide = [n for n, leg in zip(("ra", "la", "rl", "ll"), LEGS) if t >= leg[2]]
     st.avatar(torso, hide=hide)
     for i, (hip, home, start, grow) in enumerate(LEGS):
@@ -152,9 +160,12 @@ def spider(st, t, feet=None):
         foot = V((home[0], 0, home[2])) * (1 + .2 * (1 - lift)) + V((feet or [(0, 0, 0)] * 4)[i])
         delta = foot - hip
         dist, d = min(max(delta.length, 1), THIGH + SHIN - .05), delta.normalized()
-        normal = Matrix.Rotation(math.pi * (1 - lift), 3, d) @ d.cross(UP).normalized()
         along = (THIGH ** 2 - SHIN ** 2 + dist ** 2) / (2 * dist)
-        knee = hip + d * along + normal.cross(d) * math.sqrt(max(THIGH ** 2 - along ** 2, 0))
+        height = math.sqrt(max(THIGH ** 2 - along ** 2, 0))
+        drop = (foot.y + .6 - hip.y - d.y * along) / max(height * math.sqrt(max(1 - d.y ** 2, 0)), 1e-3)
+        twist = min(math.pi * (1 - lift), math.acos(min(max(drop, -1), 1)))
+        normal = Matrix.Rotation(twist, 3, d) @ d.cross(UP).normalized()
+        knee = hip + d * along + normal.cross(d) * height
         assert abs((knee - hip).length - THIGH) < 1e-4 and abs((hip + d * dist - knee).length - SHIN) < 1e-4
         cf, sc = look_at(hip, knee, normal), (min(1, thigh * 1.5), min(1, thigh * 1.5), thigh)
         st.show("Cuisse", cf, sc)
@@ -165,7 +176,7 @@ def spider(st, t, feet=None):
         st.show("TibiaChair", cf, sc)
 
 
-def laser(st, t, target=None, trail=()):
+def laser(st, t, target=None, trail=(), torso=None, jitter=Matrix, spin=0, flick=1, eye=1, gain=1):
     st.clear()
     weight = ramp(t, 0, .4) * (1 - ramp(t, 4.7, 5))
     burst, rest = ramp(t, 2.4, 2.55), ramp(t, 4.2, 4.7)
@@ -174,43 +185,44 @@ def laser(st, t, target=None, trail=()):
         q = a.to_quaternion().slerp(b.to_quaternion(), k)
         return q.to_matrix().to_4x4()
     joint = lambda hold, opened: mix(Matrix(), mix(mix(hold, opened, burst), Matrix(), rest), weight)
-    arm = lambda side: joint(R(side * 25, "Z") @ R(150, "X"), R(side * 115, "Z"))
-    head = st.avatar(T(0, 3, 0), arm(1), arm(-1), joint(R(-25, "X"), R(50, "X")))[0]
+    arm = lambda side: joint(R(side * 25, "Z") @ R(150, "X"), R(side * 115, "Z")) @ jitter()
+    head = st.avatar(torso or T(0, 3, 0), arm(1), arm(-1), joint(R(-25, "X"), R(50, "X")) @ jitter())[0]
     pain = ramp(t, .2, .7) * (1 - ramp(t, 2.6, 2.9)) * (1.25 if t > 1.4 else .85)
-    st.show("Eclats", head, (pain,) * 3)
-    st.show("Yeux", head, (0 if t < 1.2 else .92 + .1 * ramp(t, 1.2, 2.4),) * 3)
+    st.show("Eclats", head, (pain * flick,) * 3)
+    st.show("Yeux", head, (0 if t < 1.2 else (.92 + .1 * ramp(t, 1.2, 2.4)) * eye,) * 3)
     power = 0
     if t < 4.8:
         power = ramp(t, 2.4, 2.55) * (1 - ramp(t, 4, 4.2))
         target = head @ V((0, 0, -.6)) + UP * 60
     elif target:
-        power, target = 1, V(target)
+        power, target = gain, V(target)
     if power:
         for x in (-.22, .22):
             a = head @ V((x, .1, -.6))
-            cf, sc = look_at(a, target), (power, power, (target - a).length)
+            cf, sc = look_at(a, target) @ R(spin, "Z"), (power * flick, power * flick, (target - a).length)
             st.show("Rayon", cf, sc)
             st.show("RayonHalo", cf, sc)
         if t >= 4.8:
-            st.show("Impact", Matrix.Translation(target) @ R(40, "X"), (1, 1, 1))
+            st.show("Impact", Matrix.Translation(target) @ R(40, "X"), (power * flick,) * 3)
     for k, p in enumerate(trail):
         st.show("Brulure", stamp_cf(V(p), UP, k * 77), (.75,) * 3)
 
 
-def vines(st, t, target=None, patches=(), root=None):
+def vines(st, t, target=None, patches=(), root=None, reach=None, pulse=1):
     st.clear()
     down = ramp(t, 0, .5) ** 2 * (1 - (1 - math.cos(math.pi * ramp(t, 2.2, 3.3))) / 2)
     torso = (root or T(0, 3, 0)) @ T(0, -2.5 * down, 0) @ R(-80 * down, "X")
     head, ra, la, rl, ll = st.avatar(torso, hide=("ra",) if t >= 3.6 else ())
     bloom = 0 if t < 3 else .5 + .5 * ease(t, 3, 4.2)
     st.show("FleursTorse", torso, (bloom,) * 3)
-    st.show("Bourgeon", torso @ T(.56, 1, -.2), (ramp(t, 2, 2.6),) * 3)
+    st.show("Bourgeon", torso @ T(.56, 1, -.2), (ramp(t, 2, 2.6) * pulse,) * 3)
     for limb in (la, rl, ll):
         for k in (1, 2):
             st.show("FleursMembre", limb @ T(0, k - 1.5, 0) @ R(180 * k, "Y"), (bloom,) * 3)
     if t >= 3.6:
-        reach, grow = (1 if target else 0), ease(t, 3.6, 4.2)
-        top, tip = ra @ V((0, 1, 0)), V(target) if target else ra @ V((0, -1, 0))
+        reach, grow = (1 if target else 0) if reach is None else reach, ease(t, 3.6, 4.2)
+        top, tip = ra @ V((0, 1, 0)), ra @ V((0, -1, 0))
+        tip = tip.lerp(V(target), reach ** 2) if target else tip
         cf, width = look_at(top, tip), grow * (1 - .25 * reach)
         length = max(.5, (tip - top).length - reach) * grow
         st.show("Bras", cf, (width, width, length))
