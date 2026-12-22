@@ -465,6 +465,10 @@ def expected(frame, keys, verts):
     return out
 
 
+def curves_of(act):
+    return [fc for layer in act.layers for st in layer.strips for bag in st.channelbags for fc in bag.fcurves]
+
+
 def verify(path, title, clip, frames, checks, bones):
     """Reimporte le FBX dans une scene vide et compare chaque sommet au mouvement voulu."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -476,7 +480,7 @@ def verify(path, title, clip, frames, checks, bones):
     assert all(abs(x - 1) < 1e-4 for o in s.objects for x in o.scale), "echelle d'objet"
     act = rig.animation_data.action
     assert tuple(round(x) for x in act.frame_range) == (0, len(frames) - 1), act.frame_range
-    curves = [fc for layer in act.layers for st in layer.strips for bag in st.channelbags for fc in bag.fcurves]
+    curves = curves_of(act)
     assert all(abs(k.co.y - 1) < 1e-3 for fc in curves if fc.data_path.endswith("scale") for k in fc.keyframe_points), "echelle animee"
     worst, tris, low = 0, 0, 0
     for name in checks:
@@ -547,7 +551,6 @@ def demo(title, frames, rig, pieces, rest_body):
         start += n * times
     timeline.append((order[-1], len(frames[order[-1]]) - 1))
     extras, before = {}, {}
-    bpy.context.preferences.edit.keyframe_new_interpolation_type = "CONSTANT"  # le decor garde sa taille entre deux cles
     for g, (clip, f) in enumerate(timeline):
         items, _, hide = frames[clip][f]
         for part, o in dolls.items():
@@ -572,6 +575,10 @@ def demo(title, frames, rig, pieces, rest_body):
                 else:
                     o.scale = (0, 0, 0)
                 o.keyframe_insert("scale", frame=g)
+    for o in extras.values():  # le decor garde sa taille entre deux cles
+        for fc in curves_of(o.animation_data.action):
+            for k in fc.keyframe_points:
+                k.interpolation = "CONSTANT"
     s.frame_start, s.frame_end = 0, start
     studio(material("Sol gris", color=(.16, .17, .19), rough=.8))[0].location.z = -3
     s.frame_set(0)
