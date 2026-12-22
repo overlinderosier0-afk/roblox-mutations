@@ -20,7 +20,7 @@ DECOR = {"Sol", "Brulure"}  # traces au sol : dans le .blend et la video, pas da
 LIMBS = {"ra": "Right Arm", "la": "Left Arm", "rl": "Right Leg", "ll": "Left Leg"}
 SEGS = [(m[0], *map(float, m[1:])) for m in re.findall(
     r'name = "(\w+)", len = ([\d.]+), raise = (-?[\d.]+), fold = (-?[\d.]+), flap = ([\d.]+), bone = ([\d.]+), feather = ([\d.]+)',
-    open(os.path.join(OUT, "AilesMutation.client.luau"), encoding="utf-8").read())]
+    open(os.path.join(OUT, "src", "client", "AilesMutation.client.luau"), encoding="utf-8").read())]
 assert len(SEGS) == 3
 sin, cos, TAU = math.sin, math.cos, 2 * math.pi
 

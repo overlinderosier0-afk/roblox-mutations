@@ -14,7 +14,7 @@ if __name__ == "__main__":
     RENDERS, WANTED = args[0], args[1:] or ["Araignee", "Laser", "Lianes"]
     os.makedirs(RENDERS, exist_ok=True)
 
-lua = open(os.path.join(OUT, "Mutations.client.luau"), encoding="utf-8").read()
+lua = open(os.path.join(OUT, "src", "client", "Mutations.client.luau"), encoding="utf-8").read()
 THIGH, SHIN = map(float, re.search(r"THIGH, SHIN = ([\d.]+), ([\d.]+)", lua).groups())
 LEGS = [([float(x) for x in h.split(",")], [float(x) for x in o.split(",")], float(s), float(g)) for h, o, s, g in re.findall(
     r"hip = Vector3\.new\(([^)]*)\), home = Vector3\.new\(([^)]*)\), start = ([\d.]+), grow = ([\d.]+)", lua)]

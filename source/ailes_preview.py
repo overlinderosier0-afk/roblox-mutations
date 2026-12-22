@@ -12,7 +12,7 @@ for o in list(bpy.data.objects):
 bpy.ops.import_scene.fbx(filepath=os.path.join(OUT, "Ailes_Mutation.fbx"))
 bpy.context.view_layer.update()
 
-lua = open(os.path.join(OUT, "AilesMutation.client.luau"), encoding="utf-8").read()
+lua = open(os.path.join(OUT, "src", "client", "AilesMutation.client.luau"), encoding="utf-8").read()
 vec = lambda name, s: Vector([float(x) for x in re.search(name + r" = Vector3\.new\(([^)]*)\)", s)[1].split(",")])
 SEGS = []
 for block in re.findall(r"\{ name = .*?\) \},", lua, re.S):

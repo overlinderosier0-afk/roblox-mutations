@@ -217,7 +217,7 @@ hs, ho = rbx_box(bpy.data.objects["Halo"])
 ts, to = rbx_box(bpy.data.objects["HaloThorns"])
 lines.append(f"local HALO_SIZE = Vector3.new({num(hs)})")
 lines.append(f"local THORNS_SIZE, THORNS_OFFSET = Vector3.new({num(ts)}), Vector3.new({num(to)})")
-lua = os.path.join(OUT, "AilesMutation.client.luau")
+lua = os.path.join(OUT, "src", "client", "AilesMutation.client.luau")
 if os.path.exists(lua):
     txt = open(lua, encoding="utf-8").read()
     txt, k = re.subn(r"(-- DATA BEGIN[^\n]*\n).*?(-- DATA END)", lambda mm: mm[1] + "\n".join(lines) + "\n" + mm[2], txt,

@@ -314,7 +314,7 @@ for seed, (title, builder) in enumerate((("Araignee", araignee), ("Laser", laser
 data.append("}")
 print("ECHECS", total_failed)
 
-lua = os.path.join(OUT, "Mutations.client.luau")
+lua = os.path.join(OUT, "src", "client", "Mutations.client.luau")
 if os.path.exists(lua):
     txt = open(lua, encoding="utf-8").read()
     txt, k = re.subn(r"(-- DATA BEGIN[^\n]*\n).*?(-- DATA END)", lambda mm: mm[1] + "\n".join(data) + "\n" + mm[2], txt, flags=re.S)
